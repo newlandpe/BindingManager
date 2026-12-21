@@ -56,7 +56,7 @@ class NotificationListener implements Listener {
         $player = $event->getPlayer();
         $playerName = $player->getName();
 
-        if ($this->bindingService->areNotificationsEnabled($playerName, function (bool $enabled) use ($player, $event): void {
+        $this->bindingService->areNotificationsEnabled($playerName, function (bool $enabled) use ($player, $event): void {
             if ($enabled) {
                 $this->bindingService->getTelegramIdByPlayerName($player->getName(), function (?int $telegramId) use ($event): void {
                     if ($telegramId !== null) {
@@ -64,9 +64,7 @@ class NotificationListener implements Listener {
                     }
                 });
             }
-        })) {
-            // The logic is now handled in the callbacks
-        }
+        });
     }
 
     /**

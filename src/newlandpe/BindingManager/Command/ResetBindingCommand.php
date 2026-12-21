@@ -27,6 +27,7 @@ declare(strict_types=1);
 
 namespace newlandpe\BindingManager\Command;
 
+use newlandpe\BindingManager\Event\AccountUnboundEvent;
 use newlandpe\BindingManager\LanguageManager;
 use newlandpe\BindingManager\Service\BindingService;
 use newlandpe\BindingManager\Telegram\TelegramBot;
@@ -70,7 +71,7 @@ class ResetBindingCommand implements CommandInterface {
                 return;
             }
 
-            $this->bindingService->removePermanentBinding($telegramId, $playerName, \newlandpe\BindingManager\Event\AccountUnboundEvent::CAUSE_USER_REQUEST, function (bool $success) use ($chatId, $playerName): void {
+            $this->bindingService->removePermanentBinding($telegramId, $playerName, AccountUnboundEvent::CAUSE_ADMIN_FORCE, function (bool $success) use ($chatId, $playerName): void {
                 if ($success) {
                     $this->bot->sendMessage($chatId, $this->lang->get("telegram-reset-success", ["player_name" => $playerName]));
                 } else {

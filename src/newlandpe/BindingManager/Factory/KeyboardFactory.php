@@ -28,7 +28,6 @@ declare(strict_types=1);
 namespace newlandpe\BindingManager\Factory;
 
 use newlandpe\BindingManager\LanguageManager;
-use newlandpe\BindingManager\Main;
 
 class KeyboardFactory {
 
@@ -99,9 +98,6 @@ class KeyboardFactory {
      * @return array<string, mixed>
      */
     public function createCancelKeyboard(string $code): array {
-        if ($this->lang === null) {
-            throw new \RuntimeException('LanguageManager not available.');
-        }
         return [
             'inline_keyboard' => [
                 [['text' => $this->lang->get('keyboard-cancel-binding'), 'callback_data' => 'binding:cancel:' . $code]]
@@ -113,9 +109,6 @@ class KeyboardFactory {
      * @return array<string, mixed>
      */
     public function createUnbindCancelKeyboard(): array {
-        if ($this->lang === null) {
-            throw new \RuntimeException('LanguageManager not available.');
-        }
         return [
             'inline_keyboard' => [
                 [['text' => $this->lang->get('keyboard-cancel-unbind'), 'callback_data' => 'unbind:cancel']]

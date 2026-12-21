@@ -37,7 +37,6 @@ use newlandpe\BindingManager\Telegram\TelegramBot;
 class CommandHandler {
 
     private TelegramBot $bot;
-    private KeyboardFactory $keyboardFactory;
     /** @var array<string, CommandInterface> */
     private array $commands;
 
@@ -47,8 +46,8 @@ class CommandHandler {
      * @param array<string, CommandInterface> $commands
      */
     public function __construct(TelegramBot $bot, KeyboardFactory $keyboardFactory, array $commands) {
+        unset($keyboardFactory);
         $this->bot = $bot;
-        $this->keyboardFactory = $keyboardFactory;
         $this->commands = $commands;
     }
 

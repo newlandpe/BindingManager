@@ -29,7 +29,6 @@ namespace newlandpe\BindingManager;
 
 use newlandpe\BindingManager\Command\AdminPlayerInfoCommand;
 use newlandpe\BindingManager\Command\BindingCommand;
-use newlandpe\BindingManager\Command\CommandInterface;
 use newlandpe\BindingManager\Command\Game\ConfirmCommand;
 use newlandpe\BindingManager\Command\Game\TgCommand;
 use newlandpe\BindingManager\Command\HelpCommand;
@@ -55,17 +54,16 @@ use newlandpe\BindingManager\Steps\BindingManager2FAStep;
 use newlandpe\BindingManager\Task\BindingCleanupTask;
 use newlandpe\BindingManager\Task\RequestTickTask;
 use newlandpe\BindingManager\Task\TwoFACleanupTask;
+use newlandpe\BindingManager\Telegram\AsyncRequestManager;
 use newlandpe\BindingManager\Telegram\TelegramBot;
 use newlandpe\BindingManager\Util\CodeGenerator;
 use newlandpe\BindingManager\Util\ServiceContainer;
 use pocketmine\event\Listener;
 use pocketmine\plugin\PluginBase;
-use pocketmine\player\Player;
-use pocketmine\scheduler\Task;
 
 class Main extends PluginBase implements Listener {
 
-    private ServiceContainer $container;
+    private ?ServiceContainer $container = null;
 
     public function onEnable(): void {
         $this->saveDefaultConfig();
@@ -87,7 +85,22 @@ class Main extends PluginBase implements Listener {
         $this->registerXAuthStep();
         $this->registerInGameCommands();
 
-        $this->container->get(TelegramBot::class)->startPolling();
+        $this->container->get(TelegramBot::class)->startPolling(
+            $this->container->get(LanguageManager::class),
+            $this->container->get(DataProviderInterface::class)
+        );
+    }
+
+    public function onDisable(): void {
+        if ($this->container !== null) {
+            if ($this->container->has(TelegramBot::class)) {
+                $this->container->get(TelegramBot::class)->stopPolling();
+            }
+            if ($this->container->has(DataProviderInterface::class)) {
+                $this->container->get(DataProviderInterface::class)->close();
+            }
+        }
+        AsyncRequestManager::getInstance()->close();
     }
 
     private function registerServices(): void {
@@ -107,7 +120,7 @@ class Main extends PluginBase implements Listener {
             }
             return new LanguageManager($lang, $langFile);
         });
-        $this->container->register(CodeGenerator::class, fn() => new CodeGenerator((int)$this->getConfig()->get('code-length-bytes', 3)));
+        $this->container->register(CodeGenerator::class, fn() => new CodeGenerator(max(1, (int)$this->getConfig()->get('code-length-bytes', 3))));
 
         // DataProvider Service
         $this->container->register(DataProviderInterface::class, fn() => DataProviderFactory::create($this));
@@ -144,7 +157,7 @@ class Main extends PluginBase implements Listener {
         // Telegram Bot and Handlers
         $this->container->register(TelegramBot::class, function (ServiceContainer $c) {
             $token = $this->getConfig()->get("telegram-token");
-            if (!is_string($token) || $token === 'YOUR_TELEGRAM_TOKEN' || $token === '') {
+            if (!is_string($token) || $token === 'YOUR_TELEGRAM_BOT_TOKEN' || $token === 'YOUR_TELEGRAM_TOKEN' || $token === '') {
                 $this->getLogger()->error("Please set your Telegram token in config.yml");
                 $this->getServer()->getPluginManager()->disablePlugin($this);
                 throw new \RuntimeException("Telegram token not configured.");
@@ -211,7 +224,17 @@ class Main extends PluginBase implements Listener {
         }
     }
 
+    public function getDataProvider(): ?DataProviderInterface {
+        if ($this->container === null || !$this->container->has(DataProviderInterface::class)) {
+            return null;
+        }
+        return $this->container->get(DataProviderInterface::class);
+    }
+
     public function getContainer(): ServiceContainer {
+        if ($this->container === null) {
+            throw new \RuntimeException("Service container is not initialized.");
+        }
         return $this->container;
     }
 }

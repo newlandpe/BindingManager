@@ -40,6 +40,11 @@ class LanguageManager
         $this->messages = new Config($langFile, Config::YAML);
     }
 
+    public function getLanguage(): string
+    {
+        return $this->language;
+    }
+
     /**
      * @param array<string, string|int|float> $replacements
      */

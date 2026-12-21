@@ -31,7 +31,6 @@ use newlandpe\BindingManager\LanguageManager;
 use newlandpe\BindingManager\Service\BindingService;
 use newlandpe\BindingManager\Telegram\TelegramBot;
 use newlandpe\BindingManager\Util\ServiceContainer;
-use pocketmine\Server;
 use pocketmine\utils\Config;
 
 class AdminPlayerInfoCommand implements CommandInterface {

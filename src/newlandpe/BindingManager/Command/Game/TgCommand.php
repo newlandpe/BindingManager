@@ -29,7 +29,6 @@ namespace newlandpe\BindingManager\Command\Game;
 
 use newlandpe\BindingManager\LanguageManager;
 use newlandpe\BindingManager\Service\BindingService;
-use newlandpe\BindingManager\Telegram\TelegramBot;
 use newlandpe\BindingManager\Util\ServiceContainer;
 use pocketmine\command\Command;
 use pocketmine\command\CommandSender;
@@ -42,7 +41,6 @@ class TgCommand extends Command implements PluginOwned {
 
     private BindingService $bindingService;
     private LanguageManager $lang;
-    private TelegramBot $bot;
     private Main $plugin;
 
     public function __construct(ServiceContainer $container) {
@@ -51,7 +49,6 @@ class TgCommand extends Command implements PluginOwned {
         $this->plugin = $container->get(Main::class);
         $this->bindingService = $container->get(BindingService::class);
         $this->lang = $container->get(LanguageManager::class);
-        $this->bot = $container->get(TelegramBot::class);
     }
 
     public function execute(CommandSender $sender, string $commandLabel, array $args): bool {

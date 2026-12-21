@@ -29,23 +29,19 @@ namespace newlandpe\BindingManager\Command;
 
 use newlandpe\BindingManager\Factory\KeyboardFactory;
 use newlandpe\BindingManager\LanguageManager;
-use newlandpe\BindingManager\Main;
 use newlandpe\BindingManager\Service\BindingService;
 use newlandpe\BindingManager\Telegram\TelegramBot;
 use newlandpe\BindingManager\Util\ServiceContainer;
-use pocketmine\player\Player;
 
 class UnbindCommand implements CommandInterface {
 
     private BindingService $bindingService;
-    private Main $plugin;
     private LanguageManager $lang;
     private TelegramBot $bot;
     private KeyboardFactory $keyboardFactory;
 
     public function __construct(ServiceContainer $container) {
         $this->bindingService = $container->get(BindingService::class);
-        $this->plugin = $container->get(Main::class);
         $this->lang = $container->get(LanguageManager::class);
         $this->bot = $container->get(TelegramBot::class);
         $this->keyboardFactory = $container->get(KeyboardFactory::class);
