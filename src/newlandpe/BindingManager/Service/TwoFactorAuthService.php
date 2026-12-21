@@ -27,9 +27,11 @@ declare(strict_types=1);
 
 namespace newlandpe\BindingManager\Service;
 
+use ChernegaSergiy\XAuth\Main as XAuthMain;
 use Closure;
 use newlandpe\BindingManager\LanguageManager;
 use newlandpe\BindingManager\Main;
+use newlandpe\BindingManager\Steps\BindingManager2FAStep;
 use newlandpe\BindingManager\Telegram\TelegramBot;
 use pocketmine\player\Player;
 use pocketmine\Server;
@@ -57,38 +59,26 @@ class TwoFactorAuthService {
     public function start2FAProcess(Player $player): void {
         $playerName = $player->getName();
         $this->bindingService->isTwoFactorEnabled($playerName, function (bool $isTwoFactorEnabled) use ($player, $playerName): void {
-            if (!$isTwoFactorEnabled) {
-                return; // 2FA not enabled for this player
+            if (!$player->isOnline()) {
+                return;
             }
-
-            // Conditional logic based on twoFactorMode
-            $twoFactorMode = $this->config->get('two-factor-mode', 'after_password');
-            if ($twoFactorMode === 'after_password') {
-                // If mode is 'after_password', only proceed if it was a manual login
-                $xAuthPlugin = $this->plugin->getServer()->getPluginManager()->getPlugin('XAuth');
-                if ($xAuthPlugin instanceof \Luthfi\XAuth\Main) {
-                    $authFlowManager = $xAuthPlugin->getAuthenticationFlowManager();
-                    $status = $authFlowManager->getPlayerAuthenticationStepStatus($player, "xauth_login");
-                    if ($status === null) { // If xauth_login step is not completed
-                        // If xauth_login step is not completed, do not start 2FA process
-                        return;
-                    }
-                } else {
-                    // If XAuth plugin is not found or not an instance of \Luthfi\XAuth\Main,
-                    // we should probably log an error or handle this case appropriately.
-                    // For now, we'll assume it should not proceed with 2FA if XAuth is not properly loaded.
-                    return;
-                }
+            if (!$isTwoFactorEnabled) {
+                $this->skipStep($player);
+                return;
             }
 
             $this->bindingService->getTelegramIdByPlayerName($playerName, function (?int $telegramId) use ($player, $playerName): void {
+                if (!$player->isOnline()) {
+                    return;
+                }
                 if ($telegramId === null) {
-                    return; // Player is not bound
+                    $this->skipStep($player);
+                    return;
                 }
 
                 $code = $this->generateUniqueCode();
-                $timeout = $this->config->get('2fa-timeout-seconds', 120);
-                $expiry = time() + (int)$timeout;
+                $timeout = (int)$this->config->get('2fa-timeout-seconds', 120);
+                $expiry = time() + $timeout;
 
                 $keyboard = [
                     'inline_keyboard' => [
@@ -104,14 +94,25 @@ class TwoFactorAuthService {
                     'ip' => $player->getNetworkSession()->getIp()
                 ]);
 
-                $sentMessage = $this->bot->sendMessage($telegramId, $message, $keyboard);
+                $this->bot->sendMessage($telegramId, $message, $keyboard, function (?int $messageId) use ($player, $playerName, $telegramId, $code, $expiry): void {
+                    if (!$player->isOnline()) {
+                        return;
+                    }
+                    if ($messageId === null) {
+                        $this->plugin->getLogger()->warning("Failed to send 2FA Telegram prompt for {$playerName}; skipping step.");
+                        $this->skipStep($player);
+                        return;
+                    }
 
-                if ($sentMessage !== null) {
-                    $this->addRequest($playerName, $telegramId, $sentMessage, $code, $expiry);
+                    $this->addRequest($playerName, $telegramId, $messageId, $code, $expiry);
                     $player->sendMessage($this->languageManager->get('2fa-prompt'));
-                }
+                });
             });
         });
+    }
+
+    private function skipStep(Player $player): void {
+        XAuthMain::getInstance()?->getApi()?->skipAuthenticationStep($player, BindingManager2FAStep::STEP_ID);
     }
 
     public function addRequest(string $playerName, int $chatId, int $messageId, string $code, int $expiry): void {
@@ -123,13 +124,16 @@ class TwoFactorAuthService {
         ];
     }
 
+    /**
+     * @return array{chat_id: int, message_id: int, code: string, expiry: int}|null
+     */
     public function getRequest(string $playerName): ?array {
         $playerName = strtolower($playerName);
         if (isset($this->activeRequests[$playerName])) {
             $request = $this->activeRequests[$playerName];
             if (time() > $request['expiry']) {
                 $this->removeRequest($playerName);
-                return null; // Request expired
+                return null;
             }
             return $request;
         }
@@ -140,6 +144,9 @@ class TwoFactorAuthService {
         unset($this->activeRequests[strtolower($playerName)]);
     }
 
+    /**
+     * @return array<string, array{chat_id: int, message_id: int, code: string, expiry: int}>
+     */
     public function getAllRequests(): array {
         return $this->activeRequests;
     }
@@ -163,7 +170,7 @@ class TwoFactorAuthService {
     }
 
     public function generateUniqueCode(): string {
-        return bin2hex(random_bytes(4)); // 8 characters hex code
+        return bin2hex(random_bytes(4));
     }
 
     public function get2FAStatus(string $playerName, Closure $callback): void {

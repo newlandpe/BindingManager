@@ -6,10 +6,9 @@ code-length-bytes: 3 # Length of generated codes in bytes (e.g., 3 bytes = 6 hex
 binding-code-timeout-seconds: 300 # Timeout for binding/unbinding codes in seconds (default: 300 seconds = 5 minutes)
 2fa-timeout-seconds: 120 # Timeout for 2FA login requests in seconds (default: 120 seconds = 2 minutes)
 
-# 2FA Mode:
-# - "after_password": (Default) Trigger 2FA only after a successful password login via XAuth.
-# - "always": Trigger 2FA on every player join, regardless of previous authentication steps (e.g., even after auto-login).
-two-factor-mode: "after_password"
+# 2FA trigger order is configured centrally in xauthd.toml:
+#   login_chain = ["password", "binding_manager_2fa"]
+# Ensure XAuth's session.login-timeout covers 2fa-timeout-seconds.
 
 # A list of Telegram user IDs that will have administrative privileges in the bot.
 # To get your ID, send a message to the @userinfobot bot.

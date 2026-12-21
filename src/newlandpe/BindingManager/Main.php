@@ -27,6 +27,7 @@ declare(strict_types=1);
 
 namespace newlandpe\BindingManager;
 
+use ChernegaSergiy\XAuth\Main as XAuthMain;
 use newlandpe\BindingManager\Command\AdminPlayerInfoCommand;
 use newlandpe\BindingManager\Command\BindingCommand;
 use newlandpe\BindingManager\Command\Game\ConfirmCommand;
@@ -41,7 +42,6 @@ use newlandpe\BindingManager\Handler\CallbackQueryHandler;
 use newlandpe\BindingManager\Handler\CommandHandler;
 use newlandpe\BindingManager\Factory\KeyboardFactory;
 use newlandpe\BindingManager\Listener\NotificationListener;
-use newlandpe\BindingManager\Listener\XAuthListener;
 use newlandpe\BindingManager\Provider\DataProviderFactory;
 use newlandpe\BindingManager\Provider\DataProviderInterface;
 use newlandpe\BindingManager\Service\BindingService;
@@ -80,7 +80,6 @@ class Main extends PluginBase implements Listener {
         $this->getScheduler()->scheduleRepeatingTask(new BindingCleanupTask($this->container->get(BindingService::class)), 20 * 60 * 60);
 
         $this->getServer()->getPluginManager()->registerEvents($this->container->get(NotificationListener::class), $this);
-        $this->getServer()->getPluginManager()->registerEvents($this->container->get(XAuthListener::class), $this);
 
         $this->registerXAuthStep();
         $this->registerInGameCommands();
@@ -179,7 +178,6 @@ class Main extends PluginBase implements Listener {
 
         // Listeners
         $this->container->register(NotificationListener::class, fn(ServiceContainer $c) => new NotificationListener($c));
-        $this->container->register(XAuthListener::class, fn(ServiceContainer $c) => new XAuthListener($c));
 
         // Set CommandHandler on TelegramBot after both are registered
         $telegramBot = $this->container->get(TelegramBot::class);
@@ -216,11 +214,11 @@ class Main extends PluginBase implements Listener {
     }
 
     private function registerXAuthStep(): void {
-        $xAuthPlugin = $this->getServer()->getPluginManager()->getPlugin("XAuth");
-        if ($xAuthPlugin instanceof \Luthfi\XAuth\Main) {
-            $xAuthPlugin->registerAuthenticationStep(new BindingManager2FAStep($this));
+        $api = XAuthMain::getInstance()?->getApi();
+        if ($api !== null) {
+            $api->registerAuthenticationStep(new BindingManager2FAStep($this));
         } else {
-            $this->getLogger()->warning("XAuth plugin not found. 2FA will not be integrated with XAuth's authentication flow.");
+            $this->getLogger()->warning("XAuth API not found. 2FA will not be integrated with XAuth's authentication flow.");
         }
     }
 
