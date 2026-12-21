@@ -27,19 +27,21 @@ declare(strict_types=1);
 
 namespace newlandpe\BindingManager\Telegram;
 
+use CurlHandle;
+use CurlMultiHandle;
 use pocketmine\Server;
 
 class AsyncRequestManager {
 
     private static ?self $instance = null;
-    private \CurlMultiHandle $multi_handle;
+    private CurlMultiHandle $multiHandle;
     /**
-     * @var array<int, array{handle: \CurlHandle, callback: ?callable}>
+     * @var array<int, array{handle: CurlHandle, callback: ?callable}>
      */
     private array $requests = [];
 
     private function __construct() {
-        $this->multi_handle = curl_multi_init();
+        $this->multiHandle = curl_multi_init();
     }
 
     public static function getInstance(): self {
@@ -49,9 +51,9 @@ class AsyncRequestManager {
         return self::$instance;
     }
 
-    public function addRequest(\CurlHandle $ch, ?callable $callback = null): void {
-        curl_multi_add_handle($this->multi_handle, $ch);
-        $this->requests[(int)$ch] = ['handle' => $ch, 'callback' => $callback];
+    public function addRequest(CurlHandle $ch, ?callable $callback = null): void {
+        curl_multi_add_handle($this->multiHandle, $ch);
+        $this->requests[spl_object_id($ch)] = ['handle' => $ch, 'callback' => $callback];
     }
 
     public function tick(): void {
@@ -59,37 +61,51 @@ class AsyncRequestManager {
             return;
         }
 
-        $active = 0;
         do {
-            $status = curl_multi_exec($this->multi_handle, $active);
+            $active = 0;
+            $status = curl_multi_exec($this->multiHandle, $active);
         } while ($status === CURLM_CALL_MULTI_PERFORM);
 
-        while ($done = curl_multi_info_read($this->multi_handle)) {
-            if (!array_key_exists('handle', $done) || !$done['handle'] instanceof \CurlHandle) {
+        while (($done = curl_multi_info_read($this->multiHandle)) !== false) {
+            $ch = $done['handle'] ?? null;
+            if (!$ch instanceof CurlHandle) {
                 continue;
             }
-            $ch = $done['handle'];
-            $requestInfo = $this->requests[(int)$ch] ?? null;
-            if (!is_array($requestInfo)) {
+            $id = spl_object_id($ch);
+            $requestInfo = $this->requests[$id] ?? null;
+            if ($requestInfo === null) {
+                curl_multi_remove_handle($this->multiHandle, $ch);
+                curl_close($ch);
                 continue;
             }
 
             $error = curl_errno($ch);
-            $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
             $response = curl_multi_getcontent($ch);
 
-            if ($requestInfo['callback'] !== null) {
+            curl_multi_remove_handle($this->multiHandle, $ch);
+            curl_close($ch);
+            unset($this->requests[$id]);
+
+            $callback = $requestInfo['callback'];
+            if ($callback !== null) {
                 if ($response === null || $response === "" || $error !== CURLE_OK || $httpCode !== 200) {
-                    Server::getInstance()->getLogger()->debug("[NewLandBinding] cURL request failed with error {$error} and HTTP code {$httpCode}");
-                    ($requestInfo['callback'])(null); // Pass null to indicate failure
+                    Server::getInstance()->getLogger()->debug("[BindingManager] cURL request failed with error {$error} and HTTP code {$httpCode}");
+                    $callback(null);
                 } else {
-                    ($requestInfo['callback'])($response);
+                    $callback($response);
                 }
             }
-
-            curl_multi_remove_handle($this->multi_handle, $ch);
-            curl_close($ch);
-            unset($this->requests[(int)$ch]);
         }
+    }
+
+    public function close(): void {
+        foreach ($this->requests as $requestInfo) {
+            curl_multi_remove_handle($this->multiHandle, $requestInfo['handle']);
+            curl_close($requestInfo['handle']);
+        }
+        $this->requests = [];
+        curl_multi_close($this->multiHandle);
+        self::$instance = null;
     }
 }

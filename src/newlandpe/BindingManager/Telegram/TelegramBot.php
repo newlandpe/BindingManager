@@ -43,18 +43,23 @@ class TelegramBot {
     private string $token;
     private string $username = '';
     private int $id = 0;
-    private CommandHandler $commandHandler;
+    private ?CommandHandler $commandHandler = null;
     private ?CallbackQueryHandler $callbackQueryHandler = null;
-    private KeyboardFactory $keyboardFactory;
     private Config $config;
     private OffsetManager $offsetManager;
     private UserStateManager $userStateManager;
-    private ?TwoFactorAuthService $twoFactorAuthService = null;
+    private bool $polling = false;
 
-    public function __construct(string $token, Config $config, KeyboardFactory $keyboardFactory, OffsetManager $offsetManager, UserStateManager $userStateManager) {
+    public function __construct(
+        string $token,
+        Config $config,
+        KeyboardFactory $keyboardFactory,
+        OffsetManager $offsetManager,
+        UserStateManager $userStateManager
+    ) {
+        unset($keyboardFactory);
         $this->token = $token;
         $this->config = $config;
-        $this->keyboardFactory = $keyboardFactory;
         $this->offsetManager = $offsetManager;
         $this->userStateManager = $userStateManager;
     }
@@ -74,44 +79,29 @@ class TelegramBot {
             return false;
         }
 
-        $curlOptions = [
-            CURLOPT_URL => $url,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 10
-        ];
-
-        $forceResolveHosts = $this->config->getNested("network.force-resolve-hosts", []);
-        if (is_array($forceResolveHosts) && count($forceResolveHosts) > 0) {
-            $resolveArray = [];
-            foreach ($forceResolveHosts as $host => $ip) {
-                $resolveArray[] = "{$host}:443:{$ip}";
-            }
-            $curlOptions[CURLOPT_RESOLVE] = $resolveArray;
-        }
-
-        $customCaBundle = $this->config->getNested("network.custom-ca-bundle", "");
-        if (is_string($customCaBundle) && $customCaBundle !== '') {
-            $curlOptions[CURLOPT_CAINFO] = $customCaBundle;
-        }
-
+        $curlOptions = $this->buildBaseCurlOptions($url, 10);
         curl_setopt_array($ch, $curlOptions);
         $response = curl_exec($ch);
-        if ($response === false) {
-            curl_close($ch);
-            return false;
-        }
+        $error = curl_error($ch);
+        curl_close($ch);
 
-        if (!is_string($response)) {
+        if ($response === false || !is_string($response)) {
+            if ($error !== '') {
+                Server::getInstance()->getLogger()->error("[BindingManager] Failed to reach Telegram API: " . $error);
+            }
             return false;
         }
 
         $data = json_decode($response, true);
-        if ($data === null) {
-            return false;
-        }
-        if (is_array($data) && ($data['ok'] ?? false) === true && isset($data['result']['username'], $data['result']['id'])) {
+        if (
+            is_array($data)
+            && ($data['ok'] ?? false) === true
+            && is_array($data['result'] ?? null)
+            && isset($data['result']['username'], $data['result']['id'])
+            && is_string($data['result']['username'])
+        ) {
             $this->username = $data['result']['username'];
-            $this->id = (int)($data['result']['id'] ?? 0);
+            $this->id = (int)$data['result']['id'];
             return true;
         }
 
@@ -126,7 +116,7 @@ class TelegramBot {
         return $this->id;
     }
 
-    public function getCommandHandler(): CommandHandler {
+    public function getCommandHandler(): ?CommandHandler {
         return $this->commandHandler;
     }
 
@@ -134,45 +124,49 @@ class TelegramBot {
      * @param array<string, mixed> $update
      */
     public function processUpdate(array $update, LanguageManager $lang, DataProviderInterface $dataProvider): void {
-        $logger = Server::getInstance()->getLogger();
-
-        $chatId = 0;
-        $keyboardFactory = $this->keyboardFactory;
-
         if (isset($update['message']) && is_array($update['message'])) {
-            $fromId = 0;
-            if (isset($update['message']['from']) && is_array($update['message']['from'])) {
-                $fromId = (int)($update['message']['from']['id'] ?? 0);
-            }
-            $text = $update['message']['text'] ?? null;
+            /** @var array<string, mixed> $message */
+            $message = $update['message'];
+            $chatId = (int)(is_array($message['chat'] ?? null) ? ($message['chat']['id'] ?? 0) : 0);
+            $fromId = (int)(is_array($message['from'] ?? null) ? ($message['from']['id'] ?? 0) : 0);
+            $text = $message['text'] ?? null;
 
-            if ($fromId !== 0 && $text !== null) {
-                $state = $this->userStateManager->getUserState($fromId);
-                if ($state === 'awaiting_nickname') {
-                    if (strtolower($text) === '/cancel') {
-                        $this->userStateManager->setUserState($fromId, null); // Reset state
-                        $this->sendMessage($chatId, $lang->get("telegram-binding-cancelled"));
-                        return; // Exit after handling cancel
-                    }
-                    $this->userStateManager->setUserState($fromId, null); // Reset state
-                    $command = $this->commandHandler->findCommand('binding');
-                    if ($command !== null) {
-                        $context = new CommandContext($update['message'], [$text]);
-                        $command->execute($context);
-                    }
-                    return;
-                } elseif ($state === 'awaiting_unbind_confirm') {
-                    if (strtolower($text) === '/cancel') {
-                        $this->userStateManager->setUserState($fromId, null); // Reset state
-                        $this->sendMessage($chatId, $lang->get("telegram-unbind-cancelled"));
+            if ($fromId !== 0 && is_string($text)) {
+                $this->userStateManager->getUserState($fromId, function (?string $state) use ($fromId, $chatId, $text, $message, $lang, $dataProvider): void {
+                    if ($state === 'awaiting_nickname') {
+                        if (strtolower($text) === '/cancel') {
+                            $this->userStateManager->setUserState($fromId, null);
+                            if ($chatId !== 0) {
+                                $this->sendMessage($chatId, $lang->get("telegram-binding-cancelled"));
+                            }
+                            return;
+                        }
+                        $this->userStateManager->setUserState($fromId, null);
+                        $command = $this->commandHandler?->findCommand('binding');
+                        if ($command !== null) {
+                            $command->execute(new CommandContext($message, [$text]));
+                        }
                         return;
                     }
-                }
+
+                    if ($state === 'awaiting_unbind_confirm' && strtolower($text) === '/cancel') {
+                        $this->userStateManager->setUserState($fromId, null);
+                        if ($chatId !== 0) {
+                            $this->sendMessage($chatId, $lang->get("telegram-unbind-cancelled"));
+                        }
+                        return;
+                    }
+
+                    $this->commandHandler?->handle($message, $lang, $dataProvider);
+                });
+                return;
             }
 
-            $this->commandHandler->handle($update['message'], $lang, $dataProvider);
+            $this->commandHandler?->handle($message, $lang, $dataProvider);
         } elseif (isset($update['callback_query']) && is_array($update['callback_query'])) {
-            $this->callbackQueryHandler->handle($update['callback_query'], $lang, $dataProvider);
+            /** @var array<string, mixed> $callbackQuery */
+            $callbackQuery = $update['callback_query'];
+            $this->callbackQueryHandler?->handle($callbackQuery);
         }
     }
 
@@ -180,21 +174,39 @@ class TelegramBot {
      * @param int $chatId
      * @param string $text
      * @param array<string, mixed>|null $replyMarkup
+     * @param (callable(?int): void)|null $callback
      */
-    public function sendMessage(int $chatId, string $text, ?array $replyMarkup = null): ?int {
+    public function sendMessage(int $chatId, string $text, ?array $replyMarkup = null, ?callable $callback = null): void {
         $params = [
             'chat_id' => $chatId,
             'text' => $text,
             'parse_mode' => 'HTML'
         ];
         if ($replyMarkup !== null) {
-            $params['reply_markup'] = json_encode($replyMarkup);
+            $encoded = json_encode($replyMarkup);
+            if ($encoded !== false) {
+                $params['reply_markup'] = $encoded;
+            }
         }
-        $response = $this->requestSync('sendMessage', $params);
-        if ($response !== null && isset($response['result']['message_id'])) {
-            return (int)$response['result']['message_id'];
-        }
-        return null;
+        $this->request('sendMessage', $params, function (mixed $response) use ($callback): void {
+            $messageId = null;
+            if (is_string($response)) {
+                $data = json_decode($response, true);
+                if (
+                    is_array($data)
+                    && ($data['ok'] ?? false) === true
+                    && is_array($data['result'] ?? null)
+                    && isset($data['result']['message_id'])
+                ) {
+                    $messageId = (int)$data['result']['message_id'];
+                } elseif (is_array($data) && isset($data['description']) && is_string($data['description'])) {
+                    Server::getInstance()->getLogger()->error("[BindingManager] sendMessage API error: " . $data['description']);
+                }
+            }
+            if ($callback !== null) {
+                $callback($messageId);
+            }
+        });
     }
 
     /**
@@ -211,9 +223,29 @@ class TelegramBot {
             'parse_mode' => 'HTML'
         ];
         if ($replyMarkup !== null) {
-            $params['reply_markup'] = json_encode($replyMarkup);
+            $encoded = json_encode($replyMarkup);
+            if ($encoded !== false) {
+                $params['reply_markup'] = $encoded;
+            }
         }
         $this->request('editMessageText', $params);
+    }
+
+    /**
+     * @param int $chatId
+     * @param int $messageId
+     * @param array<string, mixed> $replyMarkup
+     */
+    public function editMessageReplyMarkup(int $chatId, int $messageId, array $replyMarkup): void {
+        $encoded = json_encode($replyMarkup);
+        if ($encoded === false) {
+            return;
+        }
+        $this->request('editMessageReplyMarkup', [
+            'chat_id' => $chatId,
+            'message_id' => $messageId,
+            'reply_markup' => $encoded
+        ]);
     }
 
     /**
@@ -230,134 +262,111 @@ class TelegramBot {
             return;
         }
 
-        $curlOptions = [
-            CURLOPT_URL => $url,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_POSTFIELDS => $params,
-            CURLOPT_TIMEOUT => $method === 'getUpdates' ? 35 : 10
-        ];
-
-        $forceResolveHosts = $this->config->getNested("network.force-resolve-hosts", []);
-        if (is_array($forceResolveHosts) && count($forceResolveHosts) > 0) {
-            $resolveArray = [];
-            foreach ($forceResolveHosts as $host => $ip) {
-                $resolveArray[] = "{$host}:443:{$ip}";
-            }
-            $curlOptions[CURLOPT_RESOLVE] = $resolveArray;
-        }
-
-        $customCaBundle = $this->config->getNested("network.custom-ca-bundle", "");
-        if (is_string($customCaBundle) && $customCaBundle !== '') {
-            $curlOptions[CURLOPT_CAINFO] = $customCaBundle;
-        }
+        $curlOptions = $this->buildBaseCurlOptions($url, $method === 'getUpdates' ? 35 : 10);
+        $curlOptions[CURLOPT_POSTFIELDS] = $params;
 
         curl_setopt_array($ch, $curlOptions);
         AsyncRequestManager::getInstance()->addRequest($ch, $callback);
     }
 
     /**
-     * Synchronous request for internal use.
-     * @param string $method
-     * @param array<string, mixed> $params
-     * @return array<string, mixed>|null
+     * @param callable(array<int, mixed>): void $callback
      */
-    private function requestSync(string $method, array $params = []): ?array {
-        $url = 'https://api.telegram.org/bot' . $this->token . '/' . $method;
-        $ch = curl_init();
-        if ($ch === false) {
-            Server::getInstance()->getLogger()->error("[BindingManager] Failed to initialize cURL for sync request");
-            return null;
-        }
+    public function getUpdates(callable $callback): void {
+        $this->offsetManager->getOffset(function (int $offset) use ($callback): void {
+            if (!$this->polling) {
+                return;
+            }
+            $params = [
+                'offset' => $offset,
+                'timeout' => 30,
+                'allowed_updates' => json_encode(['message', 'callback_query'])
+            ];
+            $this->request('getUpdates', $params, function (mixed $response) use ($callback): void {
+                if (!$this->polling) {
+                    return;
+                }
+                if (!is_string($response)) {
+                    $callback([]);
+                    return;
+                }
+                $data = json_decode($response, true);
+                if (json_last_error() !== JSON_ERROR_NONE || !is_array($data)) {
+                    Server::getInstance()->getLogger()->error("[BindingManager] getUpdates JSON decode error: " . json_last_error_msg());
+                    $callback([]);
+                    return;
+                }
+                if (($data['ok'] ?? false) === true && is_array($data['result'] ?? null)) {
+                    $callback($data['result']);
+                    return;
+                }
+                if (isset($data['description']) && is_string($data['description'])) {
+                    Server::getInstance()->getLogger()->error("[BindingManager] getUpdates error: " . $data['description']);
+                }
+                $callback([]);
+            });
+        });
+    }
 
-        $curlOptions = [
+    public function startPolling(LanguageManager $lang, DataProviderInterface $dataProvider): void {
+        if ($this->polling) {
+            return;
+        }
+        $this->polling = true;
+        $this->pollNext($lang, $dataProvider);
+    }
+
+    public function stopPolling(): void {
+        $this->polling = false;
+    }
+
+    private function pollNext(LanguageManager $lang, DataProviderInterface $dataProvider): void {
+        if (!$this->polling) {
+            return;
+        }
+        $this->getUpdates(function (array $updates) use ($lang, $dataProvider): void {
+            foreach ($updates as $update) {
+                if (!is_array($update)) {
+                    continue;
+                }
+                if (isset($update['update_id'])) {
+                    $this->offsetManager->setOffset(((int)$update['update_id']) + 1);
+                }
+                /** @var array<string, mixed> $update */
+                $this->processUpdate($update, $lang, $dataProvider);
+            }
+            $this->pollNext($lang, $dataProvider);
+        });
+    }
+
+    /**
+     * @return array<int, mixed>
+     */
+    private function buildBaseCurlOptions(string $url, int $timeout): array {
+        $options = [
             CURLOPT_URL => $url,
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_POSTFIELDS => $params,
-            CURLOPT_TIMEOUT => 10
+            CURLOPT_TIMEOUT => $timeout
         ];
 
         $forceResolveHosts = $this->config->getNested("network.force-resolve-hosts", []);
         if (is_array($forceResolveHosts) && count($forceResolveHosts) > 0) {
             $resolveArray = [];
             foreach ($forceResolveHosts as $host => $ip) {
-                $resolveArray[] = "{$host}:443:{$ip}";
+                if (is_string($host) && is_string($ip)) {
+                    $resolveArray[] = "{$host}:443:{$ip}";
+                }
             }
-            $curlOptions[CURLOPT_RESOLVE] = $resolveArray;
+            if (count($resolveArray) > 0) {
+                $options[CURLOPT_RESOLVE] = $resolveArray;
+            }
         }
 
         $customCaBundle = $this->config->getNested("network.custom-ca-bundle", "");
         if (is_string($customCaBundle) && $customCaBundle !== '') {
-            $curlOptions[CURLOPT_CAINFO] = $customCaBundle;
+            $options[CURLOPT_CAINFO] = $customCaBundle;
         }
 
-        curl_setopt_array($ch, $curlOptions);
-        $response = curl_exec($ch);
-        curl_close($ch);
-
-        if ($response === false) {
-            Server::getInstance()->getLogger()->error("[BindingManager] Sync request failed: " . curl_error($ch));
-            return null;
-        }
-
-        $data = json_decode($response, true);
-        if (json_last_error() !== JSON_ERROR_NONE || !is_array($data)) {
-            Server::getInstance()->getLogger()->error("[BindingManager] Sync request JSON decode error: " . json_last_error_msg() . ". Response: " . $response);
-            return null;
-        }
-
-        if (($data['ok'] ?? false) === true) {
-            return $data;
-        }
-
-        Server::getInstance()->getLogger()->error("[BindingManager] Sync request API error: " . ($data['description'] ?? 'Unknown error'));
-        return null;
-    }
-
-    public function getUpdates(callable $callback): void {
-        $params = [
-            'offset' => $this->offsetManager->getOffset(),
-            'timeout' => 30, // Use long-polling
-            'allowed_updates' => json_encode(['message', 'callback_query'])
-        ];
-        $this->request('getUpdates', $params, function($response) use ($callback) {
-            if ($response === null) {
-                // Request might have timed out, which is normal for long-polling.
-                $callback([]);
-                return;
-            }
-            if (!is_string($response)) {
-                Server::getInstance()->getLogger()->error("[BindingManager] getUpdates received non-string response: " . gettype($response));
-                $callback([]);
-                return;
-            }
-            $data = json_decode($response, true);
-            if (json_last_error() !== JSON_ERROR_NONE || !is_array($data)) {
-                Server::getInstance()->getLogger()->error("[BindingManager] getUpdates JSON decode error: " . json_last_error_msg() . ". Response: " . $response);
-                $callback([]);
-                return;
-            }
-            if (($data['ok'] ?? false) === true && isset($data['result'])) {
-                $callback($data['result']);
-            } else {
-                // Handle potential errors from Telegram API
-                if(isset($data['description'])){
-                    Server::getInstance()->getLogger()->error("[BindingManager] getUpdates error: " . $data['description']);
-                }
-                $callback([]);
-            }
-        });
-    }
-
-    public function startPolling(): void {
-        $this->getUpdates(function(array $updates) {
-            foreach ($updates as $update) {
-                if (isset($update['update_id'])) {
-                    $this->offsetManager->setOffset($update['update_id'] + 1);
-                }
-                $this->processUpdate($update, Server::getInstance()->getPluginManager()->getPlugin("BindingManager")->getContainer()->get(LanguageManager::class), Server::getInstance()->getPluginManager()->getPlugin("BindingManager")->getContainer()->get(DataProviderInterface::class));
-            }
-            // Continue polling
-            $this->startPolling();
-        });
+        return $options;
     }
 }
