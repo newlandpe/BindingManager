@@ -9,11 +9,11 @@ softdepend: [XAuth]
 
 permissions:
   bindingmanager.command.confirm:
-    description: "Allows players to confirm their Telegram binding."
+    description: "Allows players to confirm their Telegram binding"
     default: true
   bindingmanager.command.tg:
-    description: "Allows players to manage their Telegram bindings (e.g., unbind)."
+    description: "Allows players to manage their Telegram bindings (e.g., unbind)"
     default: true
   bindingmanager.command.forceunbind:
-    description: "Allows administrators to force unbind a player's Telegram account."
+    description: "Allows administrators to force unbind a player's Telegram account"
     default: op
