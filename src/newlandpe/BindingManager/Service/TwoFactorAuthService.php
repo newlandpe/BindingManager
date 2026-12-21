@@ -58,8 +58,9 @@ class TwoFactorAuthService {
 
     public function start2FAProcess(Player $player): void {
         $playerName = $player->getName();
-        $this->bindingService->isTwoFactorEnabled($playerName, function (bool $isTwoFactorEnabled) use ($player, $playerName): void {
-            if (!$player->isOnline()) {
+        $this->bindingService->isTwoFactorEnabled($playerName, function (bool $isTwoFactorEnabled) use ($playerName): void {
+            $player = Server::getInstance()->getPlayerExact($playerName);
+            if ($player === null) {
                 return;
             }
             if (!$isTwoFactorEnabled) {
@@ -67,8 +68,9 @@ class TwoFactorAuthService {
                 return;
             }
 
-            $this->bindingService->getTelegramIdByPlayerName($playerName, function (?int $telegramId) use ($player, $playerName): void {
-                if (!$player->isOnline()) {
+            $this->bindingService->getTelegramIdByPlayerName($playerName, function (?int $telegramId) use ($playerName): void {
+                $player = Server::getInstance()->getPlayerExact($playerName);
+                if ($player === null) {
                     return;
                 }
                 if ($telegramId === null) {
@@ -94,8 +96,9 @@ class TwoFactorAuthService {
                     'ip' => $player->getNetworkSession()->getIp()
                 ]);
 
-                $this->bot->sendMessage($telegramId, $message, $keyboard, function (?int $messageId) use ($player, $playerName, $telegramId, $code, $expiry): void {
-                    if (!$player->isOnline()) {
+                $this->bot->sendMessage($telegramId, $message, $keyboard, function (?int $messageId) use ($playerName, $telegramId, $code, $expiry): void {
+                    $player = Server::getInstance()->getPlayerExact($playerName);
+                    if ($player === null) {
                         return;
                     }
                     if ($messageId === null) {

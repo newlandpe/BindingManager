@@ -80,7 +80,7 @@ class CallbackQueryHandler {
         }
 
         $explodedData = explode(':', $data);
-        $menu = $explodedData[0] ?? '';
+        $menu = $explodedData[0];
         $action = $explodedData[1] ?? '';
         $playerName = $explodedData[2] ?? '';
 

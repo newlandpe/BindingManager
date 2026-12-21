@@ -67,7 +67,7 @@ class BindingCommand implements CommandInterface {
         }
 
         $playerName = $args[0];
-        $this->bindingService->initiatePlayerBinding($playerName, $fromId, function (?string $code) use ($chatId, $playerName): void {
+        $this->bindingService->initiatePlayerBinding($playerName, $fromId, function (?string $code) use ($chatId): void {
             if ($code === null) {
                 $this->bot->sendMessage($chatId, $this->lang->get('telegram-binding-player-already-bound'));
                 return;
