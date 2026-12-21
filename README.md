@@ -33,45 +33,20 @@ Setting up BindingManager requires a few steps:
 
 ### Two-Factor Authentication (2FA) Configuration
 
-BindingManager integrates with XAuth's authentication flow to provide 2FA. The behavior of when 2FA is triggered (e.g., always, or only after password login) is controlled by the order of authentication steps in **XAuth's `config.yml`**.
+BindingManager registers the custom `binding_manager_2fa` authentication step with XAuth v2 (`XAuthAPI`). When and in what order 2FA runs is controlled centrally by `login_chain` in **`xauthd.toml`**:
 
-In addition to configuring XAuth's authentication flow, you must also set the `two-factor-mode` in **BindingManager's `config.yml`** to control when 2FA is initiated.
-
-- **`two-factor-mode: 'always'`**: 2FA will be triggered for every login attempt, regardless of whether it's a manual login or auto-login. This corresponds to placing `binding_manager_2fa` at the beginning of XAuth's `authentication-flow-order`.
-- **`two-factor-mode: 'after_password'`**: 2FA will only be triggered after a successful password login (or auto-login). This corresponds to placing `binding_manager_2fa` after `xauth_login` (and optionally `auto_login`) in XAuth's `authentication-flow-order`. This mode ensures that players first authenticate with their password before being prompted for 2FA.
-
-Example of `BindingManager`'s `config.yml` for "after_password" mode:
-```yaml
-# ... other configurations ...
-two-factor-mode: 'after_password'
+```toml
+[auth_flow]
+register_chain = ["register"]
+login_chain = ["password", "binding_manager_2fa"]
 ```
 
-To configure 2FA behavior:
+- Players who do not have a Telegram binding or have 2FA disabled automatically skip the `binding_manager_2fa` step.
+- Make sure XAuth's `session.login-timeout` in `plugin_data/XAuth/config.yml` is at least as long as `2fa-timeout-seconds` in `plugin_data/BindingManager/config.yml`.
+- Telegram long-polling (`getUpdates`) should run on a single server instance per bot token (for example, your lobby server).
 
-1. **Locate XAuth's `config.yml`:** This file is typically found in `plugin_data/XAuth/config.yml`.
-2. **Find the `authentication-flow-order` section:** This section defines the sequence of authentication steps.
-3. **Adjust the order of `binding_manager_2fa`:**
-   - **"Always" trigger 2FA (before password login/auto-login):**
-     Place `binding_manager_2fa` at the beginning of the `authentication-flow-order` list.
-     Example:
-     ```yaml
-     authentication-flow-order:
-       - "binding_manager_2fa"
-       - "auto_login"
-       - "xauth_login"
-       - "xauth_register"
-     ```
-   - **Trigger 2FA "after password" login (or auto-login):**
-     Place `binding_manager_2fa` after `xauth_login` (and optionally `auto_login`) in the `authentication-flow-order` list.
-     Example:
-     ```yaml
-     authentication-flow-order:
-       - "auto_login"
-       - "xauth_login"
-       - "binding_manager_2fa"
-       - "xauth_register"
-     ```
-     *Note: If a player is authenticated via `auto_login`, the `xauth_login` step is skipped, and `binding_manager_2fa` will be triggered immediately after `auto_login` completes.*
+> [!NOTE]
+> Automatic unbinding on account deletion is not supported yet because XAuth v2 manages accounts centrally in `xauthd`.
 
 ## How to Use (For Players)
 
@@ -112,10 +87,11 @@ BindingManager makes it easy to integrate with your own plugins. You can check i
 ```php
 $bindingManager = $this->getServer()->getPluginManager()->getPlugin("BindingManager");
 if ($bindingManager instanceof \newlandpe\BindingManager\Main) {
-    $isBound = $bindingManager->getDataProvider()->isPlayerBound($player->getName());
-    if ($isBound) {
-        // Player is bound, do something...
-    }
+    $bindingManager->getDataProvider()?->isPlayerNameBound($player->getName(), function (bool $isBound): void {
+        if ($isBound) {
+            // Player is bound, do something...
+        }
+    });
 }
 ```
 
