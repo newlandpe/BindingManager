@@ -33,7 +33,9 @@ Setting up BindingManager requires a few steps:
 
 ### Two-Factor Authentication (2FA) Configuration
 
-BindingManager registers the custom `binding_manager_2fa` authentication step with XAuth v2 (`XAuthAPI`). When and in what order 2FA runs is controlled centrally by `login_chain` in **`xauthd.toml`**:
+XAuth is an optional soft dependency used only for 2FA. Without XAuth, Telegram binding, `/myinfo`, and notifications continue to work, while 2FA buttons and `/2fa` commands are automatically disabled.
+
+When XAuth v2 is installed, BindingManager registers the custom `binding_manager_2fa` authentication step via `XAuthAPI`. When and in what order 2FA runs is controlled centrally by `login_chain` in **`xauthd.toml`**:
 
 ```toml
 [auth_flow]
