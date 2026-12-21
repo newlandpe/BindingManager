@@ -57,6 +57,10 @@ class ServiceContainer {
         return isset($this->factories[$id]) || isset($this->instances[$id]);
     }
 
+    public function isInstantiated(string $id): bool {
+        return isset($this->instances[$id]);
+    }
+
     /**
      * Registers a factory for a service.
      * The factory will be called only the first time the service is requested.
