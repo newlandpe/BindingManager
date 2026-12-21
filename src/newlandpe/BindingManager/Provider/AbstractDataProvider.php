@@ -42,7 +42,7 @@ abstract class AbstractDataProvider implements DataProviderInterface {
         $this->db->executeSelect("binding.get_bound_player_names", ["telegram_id" => $telegramId], function (array $rows) use ($callback): void {
             $names = [];
             foreach ($rows as $row) {
-                $names[] = $row["player_name"];
+                $names[] = (string)$row["player_name"];
             }
             $callback($names);
         });
@@ -68,7 +68,7 @@ abstract class AbstractDataProvider implements DataProviderInterface {
 
     public function getTelegramIdByPlayerName(string $playerName, Closure $callback): void {
         $this->db->executeSelect("binding.get_telegram_id_by_player_name", ["player_name" => strtolower($playerName)], function (array $rows) use ($callback): void {
-            $callback($rows[0]["telegram_id"] ?? null);
+            $callback(isset($rows[0]["telegram_id"]) ? (int)$rows[0]["telegram_id"] : null);
         });
     }
 
@@ -118,13 +118,13 @@ abstract class AbstractDataProvider implements DataProviderInterface {
 
     public function areNotificationsEnabled(string $playerName, Closure $callback): void {
         $this->db->executeSelect("binding.are_notifications_enabled", ["player_name" => strtolower($playerName)], function (array $rows) use ($callback): void {
-            $callback($rows[0]["notifications_enabled"] ?? true);
+            $callback((bool)($rows[0]["notifications_enabled"] ?? true));
         });
     }
 
     public function isTwoFactorEnabled(string $playerName, Closure $callback): void {
         $this->db->executeSelect("binding.is_two_factor_enabled", ["player_name" => strtolower($playerName)], function (array $rows) use ($callback): void {
-            $callback($rows[0]["two_factor_enabled"] ?? false);
+            $callback((bool)($rows[0]["two_factor_enabled"] ?? false));
         });
     }
 
@@ -134,7 +134,7 @@ abstract class AbstractDataProvider implements DataProviderInterface {
 
     public function getTelegramOffset(Closure $callback): void {
         $this->db->executeSelect("binding.get_telegram_offset", [], function (array $rows) use ($callback): void {
-            $callback($rows[0]["value"] ?? 0);
+            $callback((int)($rows[0]["value"] ?? 0));
         });
     }
 
@@ -144,7 +144,7 @@ abstract class AbstractDataProvider implements DataProviderInterface {
 
     public function getUserState(int $userId, Closure $callback): void {
         $this->db->executeSelect("binding.get_user_state", ["key" => "user_state_" . $userId], function (array $rows) use ($callback): void {
-            $callback($rows[0]["value"] ?? null);
+            $callback(isset($rows[0]["value"]) ? (string)$rows[0]["value"] : null);
         });
     }
 

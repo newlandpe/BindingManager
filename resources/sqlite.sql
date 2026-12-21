@@ -1,6 +1,7 @@
 -- #! sqlite
 -- #{ binding
 -- #    { init
+-- #        { bindings
 CREATE TABLE IF NOT EXISTS bindings (
     telegram_id INTEGER NOT NULL,
     player_name TEXT NOT NULL,
@@ -8,6 +9,8 @@ CREATE TABLE IF NOT EXISTS bindings (
     two_factor_enabled INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (telegram_id, player_name)
 );
+-- #        }
+-- #        { temporary_codes
 CREATE TABLE IF NOT EXISTS temporary_codes (
     code TEXT PRIMARY KEY,
     type TEXT NOT NULL,
@@ -15,9 +18,16 @@ CREATE TABLE IF NOT EXISTS temporary_codes (
     player_name TEXT NOT NULL,
     expires_at INTEGER NOT NULL
 );
+-- #        }
+-- #        { idx_temp_telegram_id
 CREATE INDEX IF NOT EXISTS idx_temp_telegram_id ON temporary_codes (telegram_id);
+-- #        }
+-- #        { idx_temp_player_name
 CREATE INDEX IF NOT EXISTS idx_temp_player_name ON temporary_codes (player_name);
+-- #        }
+-- #        { meta_data
 CREATE TABLE IF NOT EXISTS meta_data (key TEXT PRIMARY KEY, value TEXT);
+-- #        }
 -- #    }
 -- #    { get_bound_player_names
 -- #        :telegram_id int

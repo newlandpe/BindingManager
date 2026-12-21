@@ -29,7 +29,6 @@ namespace newlandpe\BindingManager\Provider;
 
 use InvalidArgumentException;
 use newlandpe\BindingManager\Main;
-use poggit\libasynql\DataConnector;
 use poggit\libasynql\libasynql;
 
 class DataProviderFactory {

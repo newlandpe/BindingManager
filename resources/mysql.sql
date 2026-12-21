@@ -1,6 +1,7 @@
 -- #! mysql
 -- #{ binding
 -- #    { init
+-- #        { bindings
 CREATE TABLE IF NOT EXISTS `bindings` (
     `telegram_id` BIGINT NOT NULL,
     `player_name` VARCHAR(255) NOT NULL,
@@ -8,6 +9,8 @@ CREATE TABLE IF NOT EXISTS `bindings` (
     `two_factor_enabled` BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (`telegram_id`, `player_name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- #        }
+-- #        { temporary_codes
 CREATE TABLE IF NOT EXISTS `temporary_codes` (
     `code` VARCHAR(255) PRIMARY KEY,
     `type` VARCHAR(16) NOT NULL,
@@ -15,10 +18,13 @@ CREATE TABLE IF NOT EXISTS `temporary_codes` (
     `player_name` VARCHAR(255) NOT NULL,
     `expires_at` INT UNSIGNED NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- #        }
+-- #        { meta_data
 CREATE TABLE IF NOT EXISTS `meta_data` (
     `key` VARCHAR(255) PRIMARY KEY,
     `value` TEXT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- #        }
 -- #    }
 -- #    { get_bound_player_names
 -- #        :telegram_id int

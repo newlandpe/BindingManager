@@ -102,8 +102,8 @@ class BindingService {
 
     public function confirmPlayerBinding(string $playerName, string $code, Closure $callback): void {
         $this->dataProvider->findTemporaryBindingByCode($code, function (?array $bindingData) use ($playerName, $code, $callback): void {
-            if ($bindingData === null || strtolower($bindingData['player_name']) !== strtolower($playerName) || time() > $bindingData['expires_at']) {
-                if ($bindingData !== null && time() > $bindingData['expires_at']) {
+            if ($bindingData === null || strtolower((string)$bindingData['player_name']) !== strtolower($playerName) || time() > (int)$bindingData['expires_at']) {
+                if ($bindingData !== null && time() > (int)$bindingData['expires_at']) {
                     $this->dataProvider->deleteTemporaryBinding($code);
                 }
                 $callback(false);
@@ -156,8 +156,8 @@ class BindingService {
 
     public function confirmUnbinding(string $playerName, string $code, Closure $callback): void {
         $this->dataProvider->findTemporaryUnbindCode($code, function (?array $unbindData) use ($playerName, $code, $callback): void {
-            if ($unbindData === null || strtolower($unbindData['player_name']) !== strtolower($playerName) || time() > $unbindData['expires_at']) {
-                if ($unbindData !== null && time() > $unbindData['expires_at']) {
+            if ($unbindData === null || strtolower((string)$unbindData['player_name']) !== strtolower($playerName) || time() > (int)$unbindData['expires_at']) {
+                if ($unbindData !== null && time() > (int)$unbindData['expires_at']) {
                     $this->dataProvider->deleteTemporaryUnbindCode($code);
                 }
                 $callback(false);
@@ -188,7 +188,9 @@ class BindingService {
                 $event = new AccountUnboundEvent($this->plugin, $player, $telegramId, $cause);
                 $event->call();
             }
-            $callback($success);
+            if ($callback !== null) {
+                $callback($success);
+            }
         });
     }
 

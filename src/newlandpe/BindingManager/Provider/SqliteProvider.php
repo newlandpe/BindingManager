@@ -33,6 +33,11 @@ class SqliteProvider extends AbstractDataProvider {
 
     public function __construct(DataConnector $db) {
         parent::__construct($db);
-        $this->db->executeGeneric("binding.init");
+        $this->db->executeGeneric("binding.init.bindings");
+        $this->db->executeGeneric("binding.init.temporary_codes");
+        $this->db->executeGeneric("binding.init.idx_temp_telegram_id");
+        $this->db->executeGeneric("binding.init.idx_temp_player_name");
+        $this->db->executeGeneric("binding.init.meta_data");
+        $this->db->waitAll();
     }
 }
