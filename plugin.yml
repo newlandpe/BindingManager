@@ -5,6 +5,7 @@ api: 5.0.0
 author: ChernegaSergiy
 softdepend: [XAuth]
 description: "A plugin to bind player accounts to Telegram for authentication and other purposes."
+website: https://github.com/newlandpe/BindingManager
 
 permissions:
   bindingmanager.command.confirm:
