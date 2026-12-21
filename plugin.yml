@@ -3,9 +3,9 @@ version: 1.0.0
 main: newlandpe\BindingManager\Main
 api: 5.0.0
 author: ChernegaSergiy
-softdepend: [XAuth]
 description: "A plugin to bind player accounts to Telegram for authentication and other purposes."
 website: https://github.com/newlandpe/BindingManager
+softdepend: [XAuth]
 
 permissions:
   bindingmanager.command.confirm:
