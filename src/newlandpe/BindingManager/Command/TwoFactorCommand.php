@@ -28,6 +28,7 @@ declare(strict_types=1);
 namespace newlandpe\BindingManager\Command;
 
 use newlandpe\BindingManager\LanguageManager;
+use newlandpe\BindingManager\Main;
 use newlandpe\BindingManager\Service\BindingService;
 use newlandpe\BindingManager\Telegram\TelegramBot;
 use newlandpe\BindingManager\Util\ServiceContainer;
@@ -37,11 +38,13 @@ class TwoFactorCommand implements CommandInterface {
     private BindingService $bindingService;
     private LanguageManager $lang;
     private TelegramBot $bot;
+    private Main $plugin;
 
     public function __construct(ServiceContainer $container) {
         $this->bindingService = $container->get(BindingService::class);
         $this->lang = $container->get(LanguageManager::class);
         $this->bot = $container->get(TelegramBot::class);
+        $this->plugin = $container->get(Main::class);
     }
 
     public function execute(CommandContext $context): bool {
@@ -50,6 +53,11 @@ class TwoFactorCommand implements CommandInterface {
         $args = $context->args;
 
         if ($chatId === 0 || $fromId === 0) {
+            return true;
+        }
+
+        if (!$this->plugin->isTwoFactorAvailable()) {
+            $this->bot->sendMessage($chatId, $this->lang->get("2fa-unavailable"));
             return true;
         }
 

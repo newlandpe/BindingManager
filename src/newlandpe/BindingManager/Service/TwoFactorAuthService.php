@@ -115,7 +115,9 @@ class TwoFactorAuthService {
     }
 
     private function skipStep(Player $player): void {
-        XAuthMain::getInstance()?->getApi()?->skipAuthenticationStep($player, BindingManager2FAStep::STEP_ID);
+        if ($this->plugin->isTwoFactorAvailable()) {
+            XAuthMain::getInstance()?->getApi()?->skipAuthenticationStep($player, BindingManager2FAStep::STEP_ID);
+        }
     }
 
     public function addRequest(string $playerName, int $chatId, int $messageId, string $code, int $expiry): void {

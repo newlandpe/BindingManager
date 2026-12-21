@@ -64,6 +64,7 @@ use pocketmine\plugin\PluginBase;
 class Main extends PluginBase implements Listener {
 
     private ?ServiceContainer $container = null;
+    private bool $twoFactorAvailable = false;
 
     public function onEnable(): void {
         $this->saveDefaultConfig();
@@ -75,14 +76,16 @@ class Main extends PluginBase implements Listener {
         $this->container = new ServiceContainer();
         $this->registerServices();
 
+        $this->registerXAuthStep();
+        $this->registerInGameCommands();
+
         $this->getScheduler()->scheduleRepeatingTask(new RequestTickTask(), 1);
-        $this->getScheduler()->scheduleRepeatingTask(new TwoFACleanupTask($this->container->get(TwoFactorAuthService::class)), 20);
+        if ($this->twoFactorAvailable) {
+            $this->getScheduler()->scheduleRepeatingTask(new TwoFACleanupTask($this->container->get(TwoFactorAuthService::class)), 20);
+        }
         $this->getScheduler()->scheduleRepeatingTask(new BindingCleanupTask($this->container->get(BindingService::class)), 20 * 60 * 60);
 
         $this->getServer()->getPluginManager()->registerEvents($this->container->get(NotificationListener::class), $this);
-
-        $this->registerXAuthStep();
-        $this->registerInGameCommands();
 
         $this->container->get(TelegramBot::class)->startPolling(
             $this->container->get(LanguageManager::class),
@@ -214,12 +217,21 @@ class Main extends PluginBase implements Listener {
     }
 
     private function registerXAuthStep(): void {
+        if ($this->getServer()->getPluginManager()->getPlugin("XAuth") === null) {
+            $this->getLogger()->info("XAuth not found; running without 2FA integration.");
+            return;
+        }
         $api = XAuthMain::getInstance()?->getApi();
         if ($api !== null) {
             $api->registerAuthenticationStep(new BindingManager2FAStep($this));
+            $this->twoFactorAvailable = true;
         } else {
             $this->getLogger()->warning("XAuth API not found. 2FA will not be integrated with XAuth's authentication flow.");
         }
+    }
+
+    public function isTwoFactorAvailable(): bool {
+        return $this->twoFactorAvailable;
     }
 
     public function getDataProvider(): ?DataProviderInterface {

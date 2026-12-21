@@ -31,6 +31,7 @@ use ChernegaSergiy\XAuth\Main as XAuthMain;
 use newlandpe\BindingManager\Command\CommandContext;
 use newlandpe\BindingManager\Factory\KeyboardFactory;
 use newlandpe\BindingManager\LanguageManager;
+use newlandpe\BindingManager\Main;
 use newlandpe\BindingManager\Service\BindingService;
 use newlandpe\BindingManager\Service\TwoFactorAuthService;
 use newlandpe\BindingManager\Service\UserStateManager;
@@ -192,6 +193,7 @@ class CallbackQueryHandler {
         $keyboardFactory = $this->container->get(KeyboardFactory::class);
         $bindingService = $this->container->get(BindingService::class);
         $twoFactorAuthService = $this->container->get(TwoFactorAuthService::class);
+        $twoFaAvailable = $this->container->get(Main::class)->isTwoFactorAvailable();
 
         $bindingService->getBoundPlayerNames($fromId, function (array $boundPlayerNames) use (
             $action,
@@ -203,7 +205,8 @@ class CallbackQueryHandler {
             $lang,
             $keyboardFactory,
             $bindingService,
-            $twoFactorAuthService
+            $twoFactorAuthService,
+            $twoFaAvailable
         ): void {
             if (!in_array(strtolower($playerName), array_map('strtolower', $boundPlayerNames), true)) {
                 $bot->sendMessage($chatId, $lang->get('telegram-account-not-found'));
@@ -214,6 +217,7 @@ class CallbackQueryHandler {
                 case 'select':
                     $bindingService->areNotificationsEnabled($playerName, function (bool $notificationsEnabled) use (
                         $twoFactorAuthService,
+                        $twoFaAvailable,
                         $keyboardFactory,
                         $bot,
                         $lang,
@@ -221,6 +225,11 @@ class CallbackQueryHandler {
                         $chatId,
                         $messageId
                     ): void {
+                        if (!$twoFaAvailable) {
+                            $keyboard = $keyboardFactory->createAccountManagementMenu($playerName, $notificationsEnabled, false, false);
+                            $bot->editMessageText($chatId, $messageId, $lang->get('telegram-manage-account', ['player' => $playerName]), $keyboard);
+                            return;
+                        }
                         $twoFactorAuthService->get2FAStatus($playerName, function (bool $twoFaEnabled) use (
                             $keyboardFactory,
                             $bot,
@@ -230,7 +239,7 @@ class CallbackQueryHandler {
                             $messageId,
                             $notificationsEnabled
                         ): void {
-                            $keyboard = $keyboardFactory->createAccountManagementMenu($playerName, $notificationsEnabled, $twoFaEnabled);
+                            $keyboard = $keyboardFactory->createAccountManagementMenu($playerName, $notificationsEnabled, $twoFaEnabled, true);
                             $bot->editMessageText($chatId, $messageId, $lang->get('telegram-manage-account', ['player' => $playerName]), $keyboard);
                         });
                     });
@@ -245,6 +254,7 @@ class CallbackQueryHandler {
                 case 'notifications':
                     $bindingService->toggleNotifications($playerName, function (bool $isEnabled) use (
                         $twoFactorAuthService,
+                        $twoFaAvailable,
                         $keyboardFactory,
                         $bot,
                         $lang,
@@ -254,6 +264,11 @@ class CallbackQueryHandler {
                     ): void {
                         $status = $isEnabled ? 'enabled' : 'disabled';
                         $bot->sendMessage($chatId, $lang->get("telegram-notifications-status-changed-{$status}", ['player' => $playerName]));
+                        if (!$twoFaAvailable) {
+                            $keyboard = $keyboardFactory->createAccountManagementMenu($playerName, $isEnabled, false, false);
+                            $bot->editMessageReplyMarkup($chatId, $messageId, $keyboard);
+                            return;
+                        }
                         $twoFactorAuthService->get2FAStatus($playerName, function (bool $twoFaEnabled) use (
                             $keyboardFactory,
                             $bot,
@@ -262,12 +277,16 @@ class CallbackQueryHandler {
                             $messageId,
                             $isEnabled
                         ): void {
-                            $keyboard = $keyboardFactory->createAccountManagementMenu($playerName, $isEnabled, $twoFaEnabled);
+                            $keyboard = $keyboardFactory->createAccountManagementMenu($playerName, $isEnabled, $twoFaEnabled, true);
                             $bot->editMessageReplyMarkup($chatId, $messageId, $keyboard);
                         });
                     });
                     break;
                 case '2fa':
+                    if (!$twoFaAvailable) {
+                        $bot->sendMessage($chatId, $lang->get('2fa-unavailable'));
+                        return;
+                    }
                     $twoFactorAuthService->toggle2FA($playerName, function (bool $isEnabled) use (
                         $bindingService,
                         $keyboardFactory,
@@ -287,7 +306,7 @@ class CallbackQueryHandler {
                             $messageId,
                             $isEnabled
                         ): void {
-                            $keyboard = $keyboardFactory->createAccountManagementMenu($playerName, $notificationsEnabled, $isEnabled);
+                            $keyboard = $keyboardFactory->createAccountManagementMenu($playerName, $notificationsEnabled, $isEnabled, true);
                             $bot->editMessageReplyMarkup($chatId, $messageId, $keyboard);
                         });
                     });
@@ -333,7 +352,9 @@ class CallbackQueryHandler {
 
         if ($action === 'confirm') {
             $player->sendMessage($lang->get("2fa-login-confirmed"));
-            XAuthMain::getInstance()?->getApi()?->completeAuthenticationStep($player, "binding_manager_2fa");
+            if ($this->container->get(Main::class)->isTwoFactorAvailable()) {
+                XAuthMain::getInstance()?->getApi()?->completeAuthenticationStep($player, "binding_manager_2fa");
+            }
         } elseif ($action === 'deny') {
             $player->kick($lang->get("2fa-login-denied"));
         }

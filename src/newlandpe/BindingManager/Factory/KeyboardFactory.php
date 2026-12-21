@@ -72,26 +72,30 @@ class KeyboardFactory {
      * @param string $playerName
      * @param bool $notificationsEnabled
      * @param bool $twoFaEnabled
+     * @param bool $twoFaAvailable
      * @return array<string, mixed>
      */
-    public function createAccountManagementMenu(string $playerName, bool $notificationsEnabled, bool $twoFaEnabled): array {
+    public function createAccountManagementMenu(string $playerName, bool $notificationsEnabled, bool $twoFaEnabled, bool $twoFaAvailable = true): array {
         $notificationButtonText = $notificationsEnabled ?
             $this->lang->get('keyboard-account-menu-notifications-enabled') : 
             $this->lang->get('keyboard-account-menu-notifications-disabled');
 
-        $twoFaButtonText = $twoFaEnabled ?
-            $this->lang->get('keyboard-account-menu-2fa-disabled') : 
-            $this->lang->get('keyboard-account-menu-2fa-enable');
-
-        return [
-            'inline_keyboard' => [
-                [['text' => $this->lang->get('keyboard-account-menu-info'), 'callback_data' => 'account:info:' . $playerName]],
-                [['text' => $notificationButtonText, 'callback_data' => 'account:notifications:' . $playerName]],
-                [['text' => $twoFaButtonText, 'callback_data' => 'account:2fa:' . $playerName]],
-                [['text' => $this->lang->get('keyboard-account-menu-unbind'), 'callback_data' => 'account:unbind:' . $playerName]],
-                [['text' => $this->lang->get('keyboard-account-menu-back'), 'callback_data' => 'menu:binding']],
-            ]
+        $rows = [
+            [['text' => $this->lang->get('keyboard-account-menu-info'), 'callback_data' => 'account:info:' . $playerName]],
+            [['text' => $notificationButtonText, 'callback_data' => 'account:notifications:' . $playerName]],
         ];
+
+        if ($twoFaAvailable) {
+            $twoFaButtonText = $twoFaEnabled ?
+                $this->lang->get('keyboard-account-menu-2fa-disabled') : 
+                $this->lang->get('keyboard-account-menu-2fa-enable');
+            $rows[] = [['text' => $twoFaButtonText, 'callback_data' => 'account:2fa:' . $playerName]];
+        }
+
+        $rows[] = [['text' => $this->lang->get('keyboard-account-menu-unbind'), 'callback_data' => 'account:unbind:' . $playerName]];
+        $rows[] = [['text' => $this->lang->get('keyboard-account-menu-back'), 'callback_data' => 'menu:binding']];
+
+        return ['inline_keyboard' => $rows];
     }
 
     /**
