@@ -73,8 +73,17 @@ class Main extends PluginBase implements Listener {
         $this->saveResource("languages/en.yml");
         $this->saveResource("languages/uk.yml");
 
+        $token = $this->getConfig()->get("telegram-token");
+        if (!is_string($token) || $token === 'YOUR_TELEGRAM_BOT_TOKEN' || $token === 'YOUR_TELEGRAM_TOKEN' || $token === '') {
+            $this->getLogger()->error("Please set your Telegram token in config.yml");
+            $this->getServer()->getPluginManager()->disablePlugin($this);
+            return;
+        }
+
         $this->container = new ServiceContainer();
-        $this->registerServices();
+        if (!$this->registerServices()) {
+            return;
+        }
 
         $this->registerXAuthStep();
         $this->registerInGameCommands();
@@ -95,17 +104,17 @@ class Main extends PluginBase implements Listener {
 
     public function onDisable(): void {
         if ($this->container !== null) {
-            if ($this->container->has(TelegramBot::class)) {
+            if ($this->container->isInstantiated(TelegramBot::class)) {
                 $this->container->get(TelegramBot::class)->stopPolling();
             }
-            if ($this->container->has(DataProviderInterface::class)) {
+            if ($this->container->isInstantiated(DataProviderInterface::class)) {
                 $this->container->get(DataProviderInterface::class)->close();
             }
         }
         AsyncRequestManager::getInstance()->close();
     }
 
-    private function registerServices(): void {
+    private function registerServices(): bool {
         // Core Plugin & Server Objects
         $this->container->set(Main::class, $this);
         $this->container->set(\pocketmine\Server::class, $this->getServer());
@@ -158,12 +167,7 @@ class Main extends PluginBase implements Listener {
 
         // Telegram Bot and Handlers
         $this->container->register(TelegramBot::class, function (ServiceContainer $c) {
-            $token = $this->getConfig()->get("telegram-token");
-            if (!is_string($token) || $token === 'YOUR_TELEGRAM_BOT_TOKEN' || $token === 'YOUR_TELEGRAM_TOKEN' || $token === '') {
-                $this->getLogger()->error("Please set your Telegram token in config.yml");
-                $this->getServer()->getPluginManager()->disablePlugin($this);
-                throw new \RuntimeException("Telegram token not configured.");
-            }
+            $token = (string)$this->getConfig()->get("telegram-token");
 
             // 1. Create bot without command handler
             $bot = new TelegramBot(
@@ -190,8 +194,10 @@ class Main extends PluginBase implements Listener {
         if (!$telegramBot->initialize()) {
             $this->getLogger()->error("Failed to get bot info, disabling plugin.");
             $this->getServer()->getPluginManager()->disablePlugin($this);
-            throw new \RuntimeException("Failed to initialize Telegram bot.");
+            return false;
         }
+
+        return true;
     }
 
     private function registerInGameCommands(): void {
