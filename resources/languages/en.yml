@@ -133,6 +133,7 @@ telegram-reset-fail: "Failed to initiate account reset. You might not have a bou
 2fa-status-disabled: "Two-factor authentication is currently disabled."
 2fa-not-bound: "The player account must be bound before enabling two-factor authentication."
 2fa-usage: "Usage: /2fa &lt;enable|disable|status&gt; &lt;nickname&gt;"
+2fa-unavailable: "Two-factor authentication is not available on this server (XAuth is not installed)."
 
 # 2FA Prompts
 2fa-prompt: "§ePlease check your Telegram for a message to confirm your login."
