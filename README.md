@@ -31,6 +31,23 @@ Setting up BindingManager requires a few steps:
      3. The bot will immediately reply with your numeric User ID.
      4. Copy this ID and add it to the `admins:` list in `config.yml`.
 
+### Configuration Options
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `telegram-token` | `"YOUR_TELEGRAM_BOT_TOKEN"` | Bot token from [@BotFather](https://t.me/BotFather). |
+| `language` | `"en"` | Plugin/bot language (`en`, `uk`). |
+| `code-length-bytes` | `3` | Length of generated codes in bytes (`3` bytes = 6 hex chars). |
+| `binding-code-timeout-seconds` | `300` | Expiration time for binding/unbinding codes (seconds). |
+| `2fa-timeout-seconds` | `120` | Expiration time for 2FA login requests (seconds). |
+| `admins` | `[]` | List of Telegram numeric user IDs with admin access in the bot. |
+| `database.type` | `"sqlite"` | Database backend (`sqlite` or `mysql`). |
+| `database.sqlite.file` | `"bindings.sqlite"` | SQLite database filename (inside `plugin_data/BindingManager/`). |
+| `database.mysql.*` | — | MySQL connection settings (`host`, `port`, `user`, `password`, `schema`). |
+| `database.worker-limit` | `1` | Maximum concurrent SQL workers (`1` for SQLite, `2+` recommended for MySQL). |
+| `network.force-resolve-hosts` | `{}` | Optional hostname-to-IP overrides for cURL DNS issues. |
+| `network.custom-ca-bundle` | `""` | Optional path to a custom CA certificate bundle for cURL. |
+
 ### Two-Factor Authentication (2FA) Configuration
 
 XAuth is an optional soft dependency used only for 2FA. Without XAuth, Telegram binding, `/myinfo`, and notifications continue to work, while 2FA buttons and `/2fa` commands are automatically disabled.
@@ -60,9 +77,19 @@ login_chain = ["password", "binding_manager_2fa"]
 
 BindingManager registers the following commands for use in-game:
 
-- `/confirm <code>`: Confirms a player's Telegram account binding with the code they received from the bot.
-- `/tg <subcommand>`: Allows players to manage their Telegram bindings.
-  - `/tg unbind confirm <code>`: Initiates and confirms the unbinding process.
+- `/confirm <code>`: Confirms a player's Telegram account binding or unbinding with the code received from the bot.
+- `/tg <subcommand>`: Allows players and admins to manage Telegram bindings.
+  - `/tg help`: Shows available `/tg` subcommands (includes admin commands if permitted).
+  - `/tg unbind confirm <code>`: Confirms the unbinding process initiated from Telegram.
+  - `/tg forceunbind <player>`: Forcibly removes a player's Telegram binding (requires `bindingmanager.command.forceunbind`).
+
+### Permissions
+
+| Permission | Description | Default |
+| --- | --- | --- |
+| `bindingmanager.command.confirm` | Allows players to confirm their Telegram binding or unbinding | `true` |
+| `bindingmanager.command.tg` | Allows players to manage their Telegram bindings (e.g., unbind) | `true` |
+| `bindingmanager.command.forceunbind` | Allows administrators to force unbind a player's Telegram account (`/tg forceunbind`) | `op` |
 
 ### Telegram Bot Commands
 
