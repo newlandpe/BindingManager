@@ -27,7 +27,7 @@ declare(strict_types=1);
 
 namespace newlandpe\BindingManager;
 
-use ChernegaSergiy\XAuth\Main as XAuthMain;
+use Newlandpe\XAuth\Main as XAuthMain;
 use newlandpe\BindingManager\Command\AdminPlayerInfoCommand;
 use newlandpe\BindingManager\Command\BindingCommand;
 use newlandpe\BindingManager\Command\Game\ConfirmCommand;

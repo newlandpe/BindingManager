@@ -27,8 +27,8 @@ declare(strict_types=1);
 
 namespace newlandpe\BindingManager\Steps;
 
-use ChernegaSergiy\XAuth\Application\Auth\Pipeline\Steps\AuthenticationStep;
-use ChernegaSergiy\XAuth\Main as XAuthMain;
+use Newlandpe\XAuth\Application\Auth\Pipeline\Steps\AuthenticationStep;
+use Newlandpe\XAuth\Main as XAuthMain;
 use newlandpe\BindingManager\Main;
 use newlandpe\BindingManager\Service\TwoFactorAuthService;
 use pocketmine\player\Player;

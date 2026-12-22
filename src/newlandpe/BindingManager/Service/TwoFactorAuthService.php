@@ -27,7 +27,7 @@ declare(strict_types=1);
 
 namespace newlandpe\BindingManager\Service;
 
-use ChernegaSergiy\XAuth\Main as XAuthMain;
+use Newlandpe\XAuth\Main as XAuthMain;
 use Closure;
 use newlandpe\BindingManager\LanguageManager;
 use newlandpe\BindingManager\Main;

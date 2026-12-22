@@ -27,7 +27,7 @@ declare(strict_types=1);
 
 namespace newlandpe\BindingManager\Handler;
 
-use ChernegaSergiy\XAuth\Main as XAuthMain;
+use Newlandpe\XAuth\Main as XAuthMain;
 use newlandpe\BindingManager\Command\CommandContext;
 use newlandpe\BindingManager\Factory\KeyboardFactory;
 use newlandpe\BindingManager\LanguageManager;

@@ -23,7 +23,7 @@ jobs:
         uses: newlandpe/pmmp-phar-action@2e416a12c35c21cf28f2d018adcae33babd9bf87
         with:
           phpstan-deps: |
-            xauth-ecosystem/xauth-pmmp
+            newlandpe/xauth-pmmp
 
       - name: Upload PHAR artifact
         uses: actions/upload-artifact@v7
