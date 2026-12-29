@@ -1,3 +1,5 @@
+<img src=".github/logo.png" align="right" width="128" alt="BindingManager logo">
+
 # BindingManager
 
 [![Build](https://github.com/newlandpe/BindingManager/actions/workflows/build.yml/badge.svg)](https://github.com/newlandpe/BindingManager/actions/workflows/build.yml)
