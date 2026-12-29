@@ -1,6 +1,4 @@
-# <img src=".github/logo.png" align="right" width="128" alt="BindingManager logo">BindingManager
-
-[![Build](https://github.com/newlandpe/BindingManager/actions/workflows/build.yml/badge.svg)](https://github.com/newlandpe/BindingManager/actions/workflows/build.yml)
+# <img src=".github/logo.png" align="right" width="128" alt="BindingManager logo">BindingManager [![Build](https://github.com/newlandpe/BindingManager/actions/workflows/build.yml/badge.svg)](https://github.com/newlandpe/BindingManager/actions/workflows/build.yml)
 
 A PocketMine-MP plugin to bind player accounts to Telegram for authentication, notifications, and more. This plugin provides a flexible API for other plugins to extend its functionality.
 
